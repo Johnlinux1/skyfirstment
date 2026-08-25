@@ -60,7 +60,7 @@ def prices_in(text):
 
 WELCOME = """
 =========================================================
-  FIRSTMENT - first time setup
+  SKY'S FIRST COMMENT - first time setup
 =========================================================
 
   Get your two Telegram keys:
@@ -152,7 +152,7 @@ def load_config(need_channel=True):
 
 CMD = "/sky"        # every command starts with this, typed into Saved Messages
 
-HELP_MY = """FIRSTMENT ☁️  - သူများထက် အရင်ဦးအောင် comment ဝင်ပေးတာပါ
+HELP_MY = """SKY'S FIRST COMMENT ☁️  - သူများထက် အရင်ဦးအောင် comment ဝင်ပေးတာပါ
 
 ▸ အသုံးပြုနည်း
 အောက်ကစာသားကို Saved Messages ထဲ copy ကူးပြီး ဖြည့်ပါ၊ တစ်မက်ဆေ့ခ်ျတည်း
@@ -222,17 +222,17 @@ EXAMPLE = """/sky https://t.me/example
 /sky delay on"""
 
 
-CHOOSE = """FIRSTMENT ☁️
+CHOOSE = """SKY'S FIRST COMMENT ☁️
 
-Choose your language - tap one:
+Choose your language - type one:
 
    /english
    /myanmar
 
-ဘာသာစကား ရွေးပါ - တစ်ခုကို နှိပ်ပါ"""
+ဘာသာစကား ရွေးပါ - တစ်ခုကို ရိုက်ပါ"""
 
 
-HELP_EN = """FIRSTMENT ☁️  - comment first, before anyone else can type
+HELP_EN = """SKY'S FIRST COMMENT ☁️  - comment first, before anyone else can type
 
 ▸ HOW TO USE
 Copy the block below into Saved Messages, fill it in, send it as ONE
@@ -554,7 +554,9 @@ class DropBot:
         self.save_config()
         log(f"STOPPED: {why} - back to safe mode, still listening for commands")
         await self.notify(f"✅ done - {why}\n\n{self.status_text()}\n\n"
-                          "send  /sky on  to run it again, or  /sky max 5  first")
+                          "to go again: send  /sky on\n"
+                          "to let it claim more next time, raise the limit first, "
+                          "e.g.  /sky max 5")
 
     async def arm(self):
         """Turn it on if that is safe. Returns "" on success, else the reason."""

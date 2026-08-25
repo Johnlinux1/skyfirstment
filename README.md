@@ -1,10 +1,11 @@
-<h1 align="center">Skyfirstment ☁️</h1>
-<p align="center">Comments on a Telegram drop before anyone else can type.</p>
+<h1 align="center">Sky's first comment ☁️</h1>
+<p align="center">Comment first, before anyone else can type.</p>
+<p align="center"><sub>by Sky — a medical student who loves code 😎</sub></p>
 
 ---
 
 Some Telegram shops sell by dropping a post and letting the first commenter take it.
-Skyfirstment watches for those posts and comments for you — matched on text, price, day
+It watches for those posts and comments for you — matched on text, price, day
 and time — then stops after however many you asked for.
 
 It signs in as **your own account**, so the comment comes from you. It is not a bot user
@@ -13,14 +14,40 @@ and nothing appears next to your name.
 Once it's running you never touch the computer again. Everything is controlled from
 **Telegram Saved Messages**, from your phone, in English or Burmese.
 
+## How to use it
+
+**1. Download.** Open the [Releases](../../releases/latest) tab and download
+`SkysFirstComment-mac.zip`. Unzip it.
+
+**2. Open it.** Double-click the app. macOS will refuse the first time — it is not
+signed with a paid Apple certificate. Go to **System Settings → Privacy & Security**,
+scroll to the bottom, and click **Open Anyway**. It opens normally after that.
+
+**3. Get your two Telegram keys.** A Terminal window opens and asks for them. Go to
+[my.telegram.org](https://my.telegram.org), log in with the phone number this will run
+as, click *API development tools*, type anything into the form, and click Create. Copy
+the `api_id` and `api_hash` and paste them in. Free, two minutes.
+
+**4. Log in.** It asks for your phone number and the code Telegram sends to your app.
+
+**5. Open Telegram → Saved Messages** — your own notes to yourself — and send `/start`.
+Choose English or Burmese. Everything after this happens there, from your phone.
+
+**6. Join the channel's comments.** Open any post in the channel you want to watch, tap
+the comments, tap **Join**. A channel and its comment group are two separate
+memberships. It will refuse to start without this.
+
+**7. Send `/example`.** It hands you a block. Copy it, change the parts you want, send
+it back as one message. It starts working straight away.
+
 ## Install
 
-**macOS** — download `Skyfirstment-mac.zip` from
+**macOS** — download `SkysFirstComment-mac.zip` from
 [Releases](../../releases/latest), unzip, double-click.
 
 > macOS will refuse the first time — the app isn't signed with a paid Apple certificate.
 > Go to **System Settings → Privacy & Security**, scroll down, click **Open Anyway**.
-> Or run `xattr -dr com.apple.quarantine Skyfirstment.app` once.
+> Or run `xattr -dr com.apple.quarantine "Sky's first comment.app"` once.
 >
 > If you received the app through Telegram or Messages rather than a browser, the
 > **Open Anyway** button will not appear — files written by sandboxed apps are blocked
@@ -112,7 +139,7 @@ firstment --reset    forget the settings and the login
 
 Python 3.9+, [Telethon](https://docs.telethon.dev). One process per account.
 
-Your login is stored in `~/Library/Application Support/Skyfirstment/` (or next to the
+Your login is stored in `~/Library/Application Support/SkysFirstComment/` (or next to the
 script). **Treat that folder like a password** — anyone with it is signed into your
 account.
 
