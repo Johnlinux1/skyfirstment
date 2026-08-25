@@ -1,0 +1,21 @@
+# Keeps the bot running and restarts it if the connection dies.
+#   sudo cp deploy/firstment.service /etc/systemd/system/
+#   sudo systemctl daemon-reload && sudo systemctl enable --now firstment
+#   journalctl -u firstment -f          <- live log
+[Unit]
+Description=firstment
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=REPLACE_WITH_YOUR_USER
+WorkingDirectory=/home/REPLACE_WITH_YOUR_USER/firstment
+ExecStart=/home/REPLACE_WITH_YOUR_USER/firstment/.venv/bin/python firstment.py
+Restart=always
+RestartSec=5
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target
