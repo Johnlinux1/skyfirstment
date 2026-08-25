@@ -195,7 +195,8 @@ word / price / day / time တွေကိုပဲ ချန်ထားလိ�
    off = အမြန်ဆုံး ချက်ချင်းရေးမယ်
 
 ▸ ထိန်းချုပ်ရန်
-/sky end       အလုပ်ရပ်မယ်
+/sky end       comment ရေးတာ ရပ်မယ် (ပရိုဂရမ်ကတော့ ပွင့်နေမယ်)
+/sky quit      ပရိုဂရမ်ကို လုံးဝပိတ်မယ်
 /sky status    လက်ရှိ သတ်မှတ်ထားတာတွေ ကြည့်မယ်
 /sky why       နောက်ဆုံးပို့စ်တွေကို ဘာလို့ကျော်သွားလဲ ကြည့်မယ်
 /sky channels  စောင့်ကြည့်နိုင်တဲ့ channel စာရင်း
@@ -266,7 +267,8 @@ on its own - hold it, copy, edit the parts you want, send it back.
             off = reply as fast as possible
 
 ▸ CONTROL
-/sky end      stop it
+/sky end      stop it commenting (stays open)
+/sky quit     close the program
 /sky status   what it is set to now
 /sky why      why the last posts were skipped
 /sky channels list channels you can watch
@@ -313,6 +315,7 @@ class DropBot:
         self.session_no = 1
         self.recent = []                # last few posts judged, for /sky why
         self.in_template = False
+        self.quitting = False
         self.last_claim = 0.0
 
     @property
@@ -658,7 +661,15 @@ class DropBot:
             return "armed" if not why else "NOT ARMED - " + why
         if cmd in ("off", "end", "stop"):
             cfg["dry_run"] = True
-            return "⏹ stopped - it will not comment on anything"
+            return ("⏹ stopped - it will not comment on anything.\n"
+                    "still listening, so /sky on starts it again.\n"
+                    "to close the program completely: /sky quit")
+
+        if cmd in ("quit", "exit", "close"):
+            cfg["dry_run"] = True
+            self.quitting = True
+            return ("👋 closing. open the app again when you need it.\n"
+                    "(settings are kept)")
 
         # ---- rules -------------------------------------------------------
         # In a pasted template a blank line means "I don't want this rule".
@@ -861,6 +872,9 @@ class DropBot:
             except Exception as exc:
                 out = f"that failed: {type(exc).__name__}: {exc}"
             await event.reply(out)
+            if self.quitting:
+                log("quit requested from Saved Messages - shutting down")
+                await self.client.disconnect()
 
     # FAST PATH. Telegram mirrors every channel post into the linked group, and that
     # mirrored message IS the root of the comment thread - so we already know what to
@@ -1103,7 +1117,11 @@ async def start(cfg):
         await bot.client.connect()
     except Exception as exc:
         if "database is locked" in str(exc):
-            sys.exit("firstment is already running. close the other one first.")
+            sys.exit("Sky's first comment is already running somewhere else.\n\n"
+                     "To close it: send  /sky quit  in Saved Messages,\n"
+                     "or quit the Terminal window it is running in.\n\n"
+                     "(/sky end only stops it commenting - it keeps running so you\n"
+                     " can start it again from your phone.)")
         raise
 
     if not await bot.client.is_user_authorized():

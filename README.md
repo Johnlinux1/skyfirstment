@@ -97,7 +97,8 @@ want. Send a new block any time to replace the job.
 | `/sky delay` | `on` waits a moment so it looks human, `off` is fastest |
 | `/sky mode` | `and` = every rule must pass (default), `or` = any one |
 | `/sky tz` | your timezone |
-| `/sky end` | stop it |
+| `/sky end` | stop it commenting, but leave it running |
+| `/sky quit` | close the program completely |
 | `/sky status` | what it's set to now |
 | `/sky why` | why the last posts were skipped |
 | `/sky channels` | list channels you're in |
@@ -112,6 +113,12 @@ item counts live.
 **Join the comment group.** Open a post in the channel, tap the comments, tap **Join**.
 A channel and its comment group are two separate memberships, and comments go to the
 group. It refuses to start without this and tells you so.
+
+## Only one copy at a time
+
+The login is a single file and only one copy may hold it. A second copy exits with
+*already running*. `/sky end` stops it commenting but keeps it listening, so it stays
+holding that file — send `/sky quit` to close it properly, or quit its Terminal window.
 
 ## Two things worth knowing
 
