@@ -115,6 +115,35 @@ item counts live.
 A channel and its comment group are two separate memberships, and comments go to the
 group. It refuses to start without this and tells you so.
 
+## Deleting the app does not delete your account
+
+Your keys, login and rules are not inside the app. They live in
+`~/Library/Application Support/SkysFirstComment/`, so an update doesn't log you out —
+and neither does dragging the app to the Trash and downloading it again.
+
+So when the program notices it is **a different copy than the one that ran last time**,
+it stops and asks before signing you back in:
+
+```
+  OLD DATA FOUND ON THIS COMPUTER
+
+    logged in as : Sky (@example)
+    watching     : @someshop
+
+    [o]  old  - carry on with this account
+    [n]  new  - log out, forget it all, set up another
+
+  o or n:
+```
+
+`n` logs the old account out, deletes everything, and asks for the new account's keys
+straight away — no need to reopen it.
+
+It asks **once per copy**, not every launch, and never on a server where nobody is
+there to answer. An update and a fresh install are identical from inside the program —
+deleting an app leaves nothing behind to notice — so it asks rather than guessing and
+wiping a login you wanted to keep.
+
 ## Using a different account
 
 Send `/sky wipe` in Saved Messages. It asks first, and only `/sky wipe yes` goes
@@ -125,10 +154,11 @@ account out at Telegram's end. **Nothing about the old account is kept**, so the
 nothing to leak and nothing to undo. Open the app again on the computer and it asks the
 new account for its keys, phone number and code, exactly like a first run.
 
-`firstment --reset` clears the same files from the terminal, but it cannot log out —
-with the login already deleted there is nobody left to log out — so Telegram keeps
-listing that session until you end it yourself under **Settings → Devices**. `/sky wipe`
-is the clean one.
+`firstment --wipe` does the same from the terminal.
+
+`firstment --reset` only deletes the files. It cannot log out — with the login gone
+there is nobody left to log out — so Telegram keeps listing that session until you end
+it under **Settings → Devices**. `--wipe` and `/sky wipe` are the clean ones.
 
 ## Only one copy at a time
 
@@ -155,11 +185,10 @@ firstment            run it
 firstment --check    connection, latency, and what it's set to
 firstment --list     channels this account is in
 firstment --watch    log what arrives, never comment
-firstment --reset    forget the settings and the login
+firstment --wipe     log out, then forget this account completely
+firstment --reset    delete the files only - cannot log out
 firstment --version  which version this is
 ```
-
-`--reset` only deletes files. To log the account out properly, use `/sky wipe`.
 
 ## Notes
 

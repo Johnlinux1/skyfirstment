@@ -27,7 +27,7 @@ from zoneinfo import ZoneInfo
 from telethon import TelegramClient, events, utils
 from telethon.tl import functions, types
 
-__version__ = "1.4"     # the one place the version is written. /sky status reads it.
+__version__ = "1.5"     # the one place the version is written. /sky status reads it.
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 # Inside the macOS app the code is read-only, so settings and the login live in
@@ -40,6 +40,24 @@ CFG_PATH = os.path.join(HOME_DIR, "config.json")   # overridable with --config
 
 def log(*a):
     print(time.strftime("%H:%M:%S"), *a, flush=True)
+
+
+def code_fingerprint():
+    """Identifies the copy of the program that is running right now.
+
+    A newly downloaded copy has a new inode and a new timestamp, so this changes.
+    Launching the same copy again does not.
+
+    🔴 It cannot tell an update from a fresh install, and nothing can: deleting a
+    .app leaves nothing behind to notice, and both cases end with a new bundle in
+    the same place. So the program does not guess and wipe - it asks, once, at the
+    only moment the answer could have changed."""
+    try:
+        here = os.path.abspath(__file__)
+        st = os.stat(here)
+        return f"{here}:{st.st_ino}:{int(st.st_mtime)}"
+    except OSError:
+        return ""
 
 
 def wipe_files(cfg=None):
@@ -131,6 +149,8 @@ def first_run_setup():
         "timezone": DEFAULT_TZ, "active_dates": [], "active_windows": [],
         "price_range": None, "match_mode": "and", "max_claims": 1,
         "delay": True, "jitter_ms": [350, 700], "cooldown_s": 3, "dry_run": True,
+        # stamped now, so a genuine first run is never asked whether to start over
+        "install_id": code_fingerprint(),
     }
     with open(CFG_PATH, "w") as fh:
         json.dump(cfg, fh, indent=2)
@@ -1210,19 +1230,36 @@ the list of commands.""",
   firstment --check         test the connection, show your latency
   firstment --list          list the channels this account is in
   firstment --watch         log what posts arrive, never comment
-  firstment --reset         forget the settings and the login
+  firstment --wipe          log out, then forget this account completely
+  firstment --reset         delete the files only - cannot log out
 """)
     ap.add_argument("--version", action="version", version=f"firstment {__version__}")
     ap.add_argument("--check", action="store_true", help="test the connection and settings")
     ap.add_argument("--list", action="store_true", help="list channels this account is in")
     ap.add_argument("--watch", action="store_true", help="log posts, never comment")
-    ap.add_argument("--reset", action="store_true", help="forget settings and log out")
+    ap.add_argument("--wipe", action="store_true",
+                    help="log out properly, then forget the keys and the settings")
+    ap.add_argument("--reset", action="store_true",
+                    help="delete the settings and the login file (cannot log out)")
     ap.add_argument("--config", metavar="PATH", help="use a different settings file")
     args = ap.parse_args()
 
     if args.config:
         global CFG_PATH
         CFG_PATH = os.path.abspath(args.config)
+
+    if args.wipe:
+        if not os.path.exists(CFG_PATH):
+            print("nothing set up here - nothing to wipe.")
+            return
+        cfg = load_config(need_channel=False)
+
+        async def _go():
+            await full_wipe(DropBot(cfg).client, cfg)
+
+        asyncio.run(_go())
+        print("run it again to set up another account.")
+        return
 
     if args.reset:
         removed = wipe_files()
@@ -1233,7 +1270,8 @@ the list of commands.""",
         print("      /sky wipe from Saved Messages logs out properly.")
         return
 
-    cfg = first_run_setup() if not os.path.exists(CFG_PATH) else load_config(need_channel=False)
+    had_config = os.path.exists(CFG_PATH)
+    cfg = load_config(need_channel=False) if had_config else first_run_setup()
 
     if args.list:
         asyncio.run(do_list(cfg))
@@ -1246,24 +1284,102 @@ the list of commands.""",
         asyncio.run(do_check(cfg))
     else:
         try:
-            asyncio.run(start(cfg))
+            asyncio.run(start(cfg, had_config))
         except KeyboardInterrupt:
             print("\nstopped.")
 
 
-async def start(cfg):
-    """Log in if needed, then run until stopped."""
-    bot = DropBot(cfg)
+async def full_wipe(client, cfg):
+    """Log out and delete everything. Same order as /sky wipe, same reason:
+    the files go first, because the logout can take the process down with it."""
+    removed = wipe_files(cfg)
+    log("wiped: " + (", ".join(removed) if removed else "nothing was left to remove"))
     try:
-        await bot.client.connect()
+        if client is not None:
+            if not client.is_connected():
+                await client.connect()
+            if await client.is_user_authorized():
+                await client.log_out()
+                log("logged out - Telegram no longer lists this session")
+            else:
+                await client.disconnect()
     except Exception as exc:
-        if "database is locked" in str(exc):
-            sys.exit("Sky's first comment is already running somewhere else.\n\n"
-                     "To close it: send  /sky quit  in Saved Messages,\n"
-                     "or quit the Terminal window it is running in.\n\n"
-                     "(/sky end only stops it commenting - it keeps running so you\n"
-                     " can start it again from your phone.)")
-        raise
+        log(f"could not log out ({type(exc).__name__}: {exc})")
+        log("end the session yourself in Telegram > Settings > Devices")
+    return removed
+
+
+async def offer_fresh_start(bot, cfg, had_config):
+    """Old data, new copy of the program: say so, and make starting over one word.
+
+    Only asked when the copy actually changed - an update or a re-install, which
+    look the same from in here. Never on a plain re-launch, and never when there is
+    nobody at the keyboard to answer."""
+    if not had_config or not sys.stdin.isatty():
+        return False
+    now = code_fingerprint()
+    if not now or cfg.get("install_id") == now:
+        return False
+
+    try:
+        authorized = await bot.client.is_user_authorized()
+    except Exception:
+        authorized = False
+    if authorized:
+        try:
+            me = await bot.client.get_me()
+            who = utils.get_display_name(me) + (f" (@{me.username})" if me.username else "")
+        except Exception:
+            who = "someone - could not reach Telegram to check"
+    else:
+        who = "nobody - but the api keys from before are still here"
+
+    print(f"""
+=========================================================
+  OLD DATA FOUND ON THIS COMPUTER
+
+  This is a different copy of the program than the one
+  that ran last time. That is either an update or a
+  fresh install - from in here they look the same, so
+  it is asking instead of guessing.
+
+    logged in as : {who}
+    watching     : {cfg.get('channel') or '(nothing yet)'}
+
+    [o]  old  - carry on with this account
+    [n]  new  - log out, forget it all, set up another
+
+=========================================================
+""")
+    while True:
+        answer = input("  o or n:  ").strip().lower()
+        if answer in ("o", "old", ""):
+            cfg["install_id"] = now              # asked and answered; don't ask again
+            with open(CFG_PATH, "w") as fh:
+                json.dump(cfg, fh, indent=2)
+            print("  keeping it.\n")
+            return False
+        if answer in ("n", "new"):
+            break
+        print("  type  o  to keep it, or  n  to start over.")
+
+    print()
+    await full_wipe(bot.client, cfg)
+    print("\n  Gone. Setting up the new account now.\n")
+    return True
+
+
+async def start(cfg, had_config=True):
+    """Log in if needed, then run until stopped.
+
+    The loop is for one case: starting over throws away the api keys this client
+    was built with, so a whole new client has to be built around the new ones."""
+    while True:
+        bot = await _connect(cfg)
+        if not await offer_fresh_start(bot, cfg, had_config):
+            break
+        cfg = first_run_setup()
+        had_config = False
 
     if not await bot.client.is_user_authorized():
         print("\n  Now log in to Telegram.")
@@ -1280,6 +1396,21 @@ async def start(cfg):
         print("  Next: open Telegram, go to Saved Messages, send  /start\n")
 
     await bot.run()
+
+
+async def _connect(cfg):
+    bot = DropBot(cfg)
+    try:
+        await bot.client.connect()
+    except Exception as exc:
+        if "database is locked" in str(exc):
+            sys.exit("Sky's first comment is already running somewhere else.\n\n"
+                     "To close it: send  /sky quit  in Saved Messages,\n"
+                     "or quit the Terminal window it is running in.\n\n"
+                     "(/sky end only stops it commenting - it keeps running so you\n"
+                     " can start it again from your phone.)")
+        raise
+    return bot
 
 
 if __name__ == "__main__":
