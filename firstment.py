@@ -27,7 +27,7 @@ from zoneinfo import ZoneInfo
 from telethon import TelegramClient, events, utils
 from telethon.tl import functions, types
 
-__version__ = "1.3"     # the one place the version is written. /sky status reads it.
+__version__ = "1.4"     # the one place the version is written. /sky status reads it.
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 # Inside the macOS app the code is read-only, so settings and the login live in
@@ -979,21 +979,39 @@ class DropBot:
                 await self.client.disconnect()
 
     async def do_wipe(self):
-        """Log the account out for real, then delete what it left on disk.
-        log_out() kills the session at Telegram's end, so deleting the file is
-        not enough on its own - without it the login stays valid up there."""
+        """Delete the files FIRST, then log out.
+
+        🔴 The order is the whole point, and 1.3 had it backwards. log_out()
+        disconnects; that ends run_until_disconnected(), start() returns, and the
+        event loop is torn down - which cancels THIS task while it is still
+        suspended inside the log_out() await. Anything written after that await
+        never runs. In 1.3 the login was deleted but config.json survived, so the
+        next launch skipped the api keys and went straight to asking for a phone
+        number. Deleting before the await cannot be cancelled, so it always happens.
+
+        log_out() still matters: it ends the session at Telegram's end, which
+        deleting a file cannot do."""
         log("wipe requested from Saved Messages")
-        try:
-            await self.client.log_out()
-        except Exception as exc:
-            log(f"log out failed ({type(exc).__name__}: {exc}) - removing files anyway")
-        try:
-            if self.client.is_connected():
-                await self.client.disconnect()
-        except Exception:
-            pass
         removed = wipe_files(self.cfg)
         log("wiped: " + (", ".join(removed) if removed else "nothing was left to remove"))
+
+        # The auth key is already in memory, so logging out does not need the file
+        # we just deleted.
+        try:
+            await self.client.log_out()
+            log("logged out - Telegram no longer lists this session")
+        except Exception as exc:
+            log(f"log out failed ({type(exc).__name__}: {exc})")
+            log("the keys and the login are gone from this computer, but Telegram")
+            log("may still list the session - end it under Settings > Devices")
+            try:
+                if self.client.is_connected():
+                    await self.client.disconnect()
+            except Exception:
+                pass
+        # A sync sweep, so it runs even if the loop is closing: sqlite can drop a
+        # fresh -journal beside the session it just closed.
+        wipe_files(self.cfg)
         log("open it again and it will ask for the new account's keys.")
 
     # FAST PATH. Telegram mirrors every channel post into the linked group, and that

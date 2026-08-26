@@ -120,8 +120,8 @@ group. It refuses to start without this and tells you so.
 Send `/sky wipe` in Saved Messages. It asks first, and only `/sky wipe yes` goes
 through — one stray word should not be able to log you out of Telegram.
 
-It logs the account out at Telegram's end, then deletes the two api keys, the login
-file and every rule you had set. **Nothing about the old account is kept**, so there is
+It deletes the two api keys, the login file and every rule you had set, then logs the
+account out at Telegram's end. **Nothing about the old account is kept**, so there is
 nothing to leak and nothing to undo. Open the app again on the computer and it asks the
 new account for its keys, phone number and code, exactly like a first run.
 

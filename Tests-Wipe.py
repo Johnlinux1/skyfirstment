@@ -133,6 +133,60 @@ for name in ("logout", "signout"):
     run(b.apply_one(name, "yes"))
     check(f"/sky {name} yes", b.wiping, True)
 
+# 🔴 The 1.3 bug, in a test. log_out() disconnects, the run loop ends, the event
+# loop is torn down and this task is cancelled while still inside that await - so
+# anything written after it never runs. 1.3 deleted the files after. Result: the
+# login went, config.json stayed, and the next launch asked for a phone number
+# instead of new api keys. Reported from a real machine, not theory.
+print("\nthe files go even if log_out never returns")
+
+class Cancelled:
+    """A client whose log_out() dies the way the real one did."""
+    def __init__(self, exc):
+        self.exc = exc
+        self.called = False
+
+    async def log_out(self):
+        self.called = True
+        raise self.exc
+
+    def is_connected(self):
+        return False
+
+    async def disconnect(self):
+        pass
+
+
+for label, exc in (("cancelled mid-logout", asyncio.CancelledError()),
+                   ("logout raised", ConnectionError("no network"))):
+    clear(); cfg = seed()
+    b = bot(cfg)
+    b.client = Cancelled(exc)
+    try:
+        run(b.do_wipe())
+    except asyncio.CancelledError:
+        pass
+    check(f"{label}: log_out was still attempted", b.client.called, True)
+    check(f"{label}: config.json is gone", os.path.exists(F.CFG_PATH), False)
+    check(f"{label}: no login left behind",
+          [f for f in os.listdir(HOME) if f.endswith(".session")], [])
+
+print("\nthe happy path still wipes and logs out")
+
+
+class Fine(Cancelled):
+    async def log_out(self):
+        self.called = True
+        return True
+
+
+clear(); cfg = seed()
+b = bot(cfg)
+b.client = Fine(None)
+run(b.do_wipe())
+check("logged out", b.client.called, True)
+check("nothing left in the home folder", os.listdir(HOME), [])
+
 print("\nversion")
 check("version is set", bool(F.__version__), True)
 check("status shows it", f"version : {F.__version__}" in bot(seed()).status_text(), True)
