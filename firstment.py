@@ -14,6 +14,7 @@ Runs as a USERBOT: it logs in as your own account, not a bot account.
 
 import argparse
 import asyncio
+import glob
 import json
 import os
 import random
@@ -26,6 +27,8 @@ from zoneinfo import ZoneInfo
 from telethon import TelegramClient, events, utils
 from telethon.tl import functions, types
 
+__version__ = "1.3"     # the one place the version is written. /sky status reads it.
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 # Inside the macOS app the code is read-only, so settings and the login live in
 # ~/Library/Application Support/Firstment. Run as a plain script and they sit
@@ -37,6 +40,37 @@ CFG_PATH = os.path.join(HOME_DIR, "config.json")   # overridable with --config
 
 def log(*a):
     print(time.strftime("%H:%M:%S"), *a, flush=True)
+
+
+def wipe_files(cfg=None):
+    """Delete the settings and the Telegram login. Nothing about the old account
+    is kept - switching account means setting up again from scratch, which is rare
+    enough that a backup would only be one more copy of a password lying around."""
+    if cfg is None and os.path.exists(CFG_PATH):
+        try:
+            with open(CFG_PATH) as fh:
+                cfg = json.load(fh)
+        except Exception:
+            cfg = None
+
+    targets = [CFG_PATH]
+    for name in {"firstment", str((cfg or {}).get("session") or "firstment")}:
+        targets += [os.path.join(HOME_DIR, name + ext)
+                    for ext in (".session", ".session-journal")]
+    # sweep the folder too, so no login file can survive a renamed session
+    targets += glob.glob(os.path.join(HOME_DIR, "*.session"))
+    targets += glob.glob(os.path.join(HOME_DIR, "*.session-journal"))
+
+    removed = []
+    for path in dict.fromkeys(targets):          # de-duplicate, keep order
+        if not os.path.exists(path):
+            continue
+        try:
+            os.remove(path)
+            removed.append(os.path.basename(path))
+        except OSError as exc:
+            log(f"could not remove {os.path.basename(path)}: {exc}")
+    return removed
 
 
 # Money in these channels is written every possible way - 11,000ks / 15000mmk /
@@ -203,6 +237,7 @@ word / price / day / time တွေကိုပဲ ချန်ထားလိ�
 /sky word off  စည်းမျဉ်းတစ်ခုကို ဖျက်မယ် (price / day / time လည်း တူတူပဲ)
 /sky mode or   တစ်ခုခုကိုက်ရင် ရပြီ (မူရင်း: အကုန်ကိုက်မှ ရမယ်)
 /sky tz        ကိုယ့်ရဲ့ အချိန်ဇုန်၊ ဥပမာ Asia/Yangon
+/sky wipe      ဒီအကောင့်ကနေထွက်ပြီး အချက်အလက်အားလုံး ဖျက်မယ် (အကောင့်လဲရန်)
 /start         ဒီအကူအညီစာမျက်နှာကို ပြန်ပြမယ်
 /example       ကူးယူပြင်ဆင်ရန် နမူနာစာသား
 
@@ -221,6 +256,54 @@ EXAMPLE = """/sky https://t.me/example
 /sky comment U
 /sky max 1
 /sky delay on"""
+
+
+WIPE_WARN_EN = """⚠️  WIPE - this forgets the account completely.
+
+It logs this Telegram account out, then deletes your two api keys,
+the login, and every rule you have set. Nothing is kept, and there
+is no undo.
+
+To use a different account afterwards you set it up from the start:
+open the app on the computer, paste the new keys from
+my.telegram.org, and enter that phone number and its code.
+
+If that is what you want, send:
+
+/sky wipe yes"""
+
+
+WIPE_DONE_EN = """🧹 Wiped.
+
+Logged out, and the keys, the login and every rule are gone.
+
+Open the app on the computer again and it will ask for the new
+account's keys, phone number and code. This chat will not answer
+any more - the new account has its own Saved Messages."""
+
+
+WIPE_WARN_MY = """⚠️  အကောင့်အချက်အလက် အားလုံးကို ဖျက်မှာပါ။
+
+ဒီ Telegram အကောင့်ကနေ ထွက်လိုက်ပြီး api key နှစ်ခု၊ login နဲ့
+သတ်မှတ်ထားတဲ့ စည်းမျဉ်းအားလုံးကို ဖျက်ပစ်ပါမယ်။ ဘာမှ သိမ်းထားမှာ
+မဟုတ်သလို ပြန်လည်ရယူလို့လည်း မရပါဘူး။
+
+အကောင့်အသစ်နဲ့ ပြန်သုံးဖို့ကတော့ ကွန်ပျူတာမှာ app ကို ပြန်ဖွင့်ပြီး
+my.telegram.org က key အသစ်နှစ်ခု၊ ဖုန်းနံပါတ်နဲ့ code ကို
+အစကနေ ပြန်ထည့်ရပါမယ်။
+
+သေချာပါက ဒီလိုပို့ပါ -
+
+/sky wipe yes"""
+
+
+WIPE_DONE_MY = """🧹 ဖျက်ပြီးပါပြီ။
+
+အကောင့်ထဲကထွက်လိုက်ပြီး key၊ login နဲ့ စည်းမျဉ်းအားလုံး ပျောက်သွားပါပြီ။
+
+ကွန်ပျူတာမှာ app ကို ပြန်ဖွင့်လိုက်ရင် အကောင့်အသစ်ရဲ့ key၊ ဖုန်းနံပါတ်နဲ့
+code ကို ပြန်တောင်းပါလိမ့်မယ်။ ဒီ chat ကနေတော့ ဘာမှ ပြန်ဖြေတော့မှာ
+မဟုတ်ပါဘူး - အကောင့်အသစ်မှာ သူ့ Saved Messages ကိုယ်စီ ရှိပါတယ်။"""
 
 
 CHOOSE = """SKY'S FIRST COMMENT ☁️
@@ -276,6 +359,7 @@ on its own - hold it, copy, edit the parts you want, send it back.
 /sky mode or  any one rule is enough (default: all must pass)
 /sky tz       your timezone, e.g. Asia/Yangon
 /sky lang my  switch language (en / my)
+/sky wipe     forget this account - log out and set up another one
 /example      a ready-made block to copy and edit
 /start      show this again
 
@@ -316,6 +400,7 @@ class DropBot:
         self.recent = []                # last few posts judged, for /sky why
         self.in_template = False
         self.quitting = False
+        self.wiping = False
         self.last_claim = 0.0
 
     @property
@@ -540,6 +625,7 @@ class DropBot:
              f"{self.cfg.get('jitter_ms', [350, 700])[1]} ms before replying"
              if self.delay_on else
              "delay   : OFF - instant. fastest, but obvious to the seller"),
+            f"version : {__version__}",
         ])
 
     async def notify(self, text):
@@ -664,6 +750,15 @@ class DropBot:
             return ("⏹ stopped - it will not comment on anything.\n"
                     "still listening, so /sky on starts it again.\n"
                     "to close the program completely: /sky quit")
+
+        # Two steps on purpose. One stray word in Saved Messages should not be
+        # able to log him out of Telegram.
+        if cmd in ("wipe", "logout", "signout"):
+            if arg.lower() not in ("yes", "y", "ok", "confirm", "sure"):
+                return WIPE_WARN_MY if self.cfg.get("lang") == "my" else WIPE_WARN_EN
+            cfg["dry_run"] = True
+            self.wiping = True
+            return WIPE_DONE_MY if self.cfg.get("lang") == "my" else WIPE_DONE_EN
 
         if cmd in ("quit", "exit", "close"):
             cfg["dry_run"] = True
@@ -811,6 +906,10 @@ class DropBot:
             out = await self.apply_one(cmd, arg)
             if out:
                 results.append(out)
+        if self.wiping:
+            # nothing else matters now, and save_config() below would only put
+            # config.json back a second after do_wipe() deletes it
+            return "\n".join(r for r in results if isinstance(r, str) and r)
         if any(r in (HELP_EN, HELP_MY) for r in results):
             return self.help_text
         self.apply_config()
@@ -872,9 +971,30 @@ class DropBot:
             except Exception as exc:
                 out = f"that failed: {type(exc).__name__}: {exc}"
             await event.reply(out)
+            if self.wiping:
+                await self.do_wipe()
+                return
             if self.quitting:
                 log("quit requested from Saved Messages - shutting down")
                 await self.client.disconnect()
+
+    async def do_wipe(self):
+        """Log the account out for real, then delete what it left on disk.
+        log_out() kills the session at Telegram's end, so deleting the file is
+        not enough on its own - without it the login stays valid up there."""
+        log("wipe requested from Saved Messages")
+        try:
+            await self.client.log_out()
+        except Exception as exc:
+            log(f"log out failed ({type(exc).__name__}: {exc}) - removing files anyway")
+        try:
+            if self.client.is_connected():
+                await self.client.disconnect()
+        except Exception:
+            pass
+        removed = wipe_files(self.cfg)
+        log("wiped: " + (", ".join(removed) if removed else "nothing was left to remove"))
+        log("open it again and it will ask for the new account's keys.")
 
     # FAST PATH. Telegram mirrors every channel post into the linked group, and that
     # mirrored message IS the root of the comment thread - so we already know what to
@@ -921,6 +1041,7 @@ class DropBot:
         if not self.client.is_connected():
             await self.client.connect()
         me = await self.client.get_me()
+        log(f"version : {__version__}")
         log(f"account : {utils.get_display_name(me)} (@{me.username})")
         try:
             await self.resolve()
@@ -1073,6 +1194,7 @@ the list of commands.""",
   firstment --watch         log what posts arrive, never comment
   firstment --reset         forget the settings and the login
 """)
+    ap.add_argument("--version", action="version", version=f"firstment {__version__}")
     ap.add_argument("--check", action="store_true", help="test the connection and settings")
     ap.add_argument("--list", action="store_true", help="list channels this account is in")
     ap.add_argument("--watch", action="store_true", help="log posts, never comment")
@@ -1085,11 +1207,12 @@ the list of commands.""",
         CFG_PATH = os.path.abspath(args.config)
 
     if args.reset:
-        for f in (CFG_PATH, os.path.join(HOME_DIR, "firstment.session")):
-            if os.path.exists(f):
-                os.remove(f)
-                print("removed", os.path.basename(f))
-        print("run it again to start over.")
+        removed = wipe_files()
+        for name in removed:
+            print("removed", name)
+        print("run it again to start over." if removed else "nothing to remove.")
+        print("note: the login file is gone, but Telegram still lists the session.")
+        print("      /sky wipe from Saved Messages logs out properly.")
         return
 
     cfg = first_run_setup() if not os.path.exists(CFG_PATH) else load_config(need_channel=False)

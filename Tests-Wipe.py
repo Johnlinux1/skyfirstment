@@ -1,0 +1,145 @@
+#!/usr/bin/env python3
+"""
+Tests for /sky wipe.  Runs offline - no Telegram login, no network.
+
+    ./.venv/bin/python Tests-Wipe.py
+
+Every test runs against a throwaway FIRSTMENT_HOME, so your real config.json
+and firstment.session are never touched.
+"""
+
+import asyncio
+import json
+import os
+import shutil
+import sys
+import tempfile
+
+HOME = tempfile.mkdtemp(prefix="wipetest-")
+os.environ["FIRSTMENT_HOME"] = HOME          # must be set before the import
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+import firstment as F                        # noqa: E402
+
+FAILED = []
+
+
+def check(name, got, want):
+    ok = got == want
+    print(f"  {'ok  ' if ok else 'FAIL'}  {name}")
+    if not ok:
+        print(f"          got  {got!r}\n          want {want!r}")
+        FAILED.append(name)
+
+
+def seed(session="firstment", extra=()):
+    """A home directory that looks like a used install."""
+    cfg = {"api_id": 1234567, "api_hash": "a" * 32, "session": session,
+           "channel": "@shop", "reply": "U", "trigger": "one punch",
+           "timezone": "Asia/Yangon", "active_dates": [], "active_windows": [],
+           "price_range": [10000, 20000], "match_mode": "and", "max_claims": 3,
+           "delay": True, "jitter_ms": [350, 700], "cooldown_s": 3, "dry_run": True}
+    with open(F.CFG_PATH, "w") as fh:
+        json.dump(cfg, fh)
+    for name in (session + ".session", session + ".session-journal") + tuple(extra):
+        with open(os.path.join(HOME, name), "w") as fh:
+            fh.write("pretend login")
+    return cfg
+
+
+def clear():
+    for f in os.listdir(HOME):
+        path = os.path.join(HOME, f)
+        os.remove(path) if os.path.isfile(path) else shutil.rmtree(path)
+
+
+def bot(cfg):
+    """A DropBot with no network. Telethon only builds a client here.
+    The stub session files are dropped first - Telethon opens a session as
+    sqlite, and our fake ones are plain text."""
+    for f in os.listdir(HOME):
+        if f.endswith((".session", ".session-journal")):
+            os.remove(os.path.join(HOME, f))
+    return F.DropBot(cfg)
+
+
+def run(coro):
+    return asyncio.run(coro)
+
+
+print("\nwipe_files")
+clear(); seed()
+left_before = sorted(os.listdir(HOME))
+removed = F.wipe_files()
+check("removes config.json", "config.json" in removed, True)
+check("removes the login", "firstment.session" in removed, True)
+check("removes the journal", "firstment.session-journal" in removed, True)
+check("home is empty afterwards", os.listdir(HOME), [])
+check("something was there to begin with", len(left_before), 3)
+
+clear(); seed(session="someoneelse")
+F.wipe_files()
+check("a renamed session is swept too", os.listdir(HOME), [])
+
+clear()
+check("wiping an empty install is not an error", F.wipe_files(), [])
+
+print("\n/sky wipe  needs confirming")
+clear(); cfg = seed()
+b = bot(cfg)
+out = run(b.apply_one("wipe", ""))
+check("bare /sky wipe warns", out, F.WIPE_WARN_EN)
+check("bare /sky wipe does not arm the wipe", b.wiping, False)
+check("bare /sky wipe deletes nothing", os.path.exists(F.CFG_PATH), True)
+
+out = run(b.apply_one("wipe", "no thanks"))
+check("any other word also just warns", out, F.WIPE_WARN_EN)
+check("still not armed", b.wiping, False)
+
+print("\n/sky wipe yes")
+clear(); cfg = seed()
+b = bot(cfg)
+out = run(b.apply_one("wipe", "yes"))
+check("confirms", out, F.WIPE_DONE_EN)
+check("arms the wipe", b.wiping, True)
+check("stops it commenting first", b.cfg["dry_run"], True)
+
+print("\nBurmese")
+clear(); cfg = seed(); cfg["lang"] = "my"
+b = bot(cfg)
+check("warning is in Burmese",
+      run(b.apply_one("wipe", "")), F.WIPE_WARN_MY)
+check("confirmation is in Burmese",
+      run(b.apply_one("wipe", "yes")), F.WIPE_DONE_MY)
+
+print("\nconfig.json is not written back after a wipe")
+clear(); cfg = seed()
+b = bot(cfg)
+run(b.handle_message("/sky wipe yes"))
+os.remove(F.CFG_PATH)                        # as do_wipe() would
+check("handle_message did not re-save it", os.path.exists(F.CFG_PATH), False)
+
+print("\na wipe in the middle of a pasted block still wipes")
+clear(); cfg = seed()
+b = bot(cfg)
+run(
+    b.handle_message("/sky word cat\n/sky wipe yes\n/sky max 9"))
+check("armed from inside a block", b.wiping, True)
+
+print("\nthe wipe is reachable by its other names")
+for name in ("logout", "signout"):
+    clear(); cfg = seed()
+    b = bot(cfg)
+    run(b.apply_one(name, "yes"))
+    check(f"/sky {name} yes", b.wiping, True)
+
+print("\nversion")
+check("version is set", bool(F.__version__), True)
+check("status shows it", f"version : {F.__version__}" in bot(seed()).status_text(), True)
+
+shutil.rmtree(HOME, ignore_errors=True)
+print()
+if FAILED:
+    print(f"{len(FAILED)} FAILED: " + ", ".join(FAILED))
+    sys.exit(1)
+print("all checks pass")

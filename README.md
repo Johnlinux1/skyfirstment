@@ -99,9 +99,10 @@ want. Send a new block any time to replace the job.
 | `/sky tz` | your timezone |
 | `/sky end` | stop it commenting, but leave it running |
 | `/sky quit` | close the program completely |
-| `/sky status` | what it's set to now |
+| `/sky status` | what it's set to now, and which version this is |
 | `/sky why` | why the last posts were skipped |
 | `/sky channels` | list channels you're in |
+| `/sky wipe` | log this account out and forget it, so another one can sign in |
 | `/start` | the guide, in English or Burmese |
 
 Prices are read however the seller writes them — `11,000ks`, `15000mmk`, `15000 ကျပ်`,
@@ -113,6 +114,21 @@ item counts live.
 **Join the comment group.** Open a post in the channel, tap the comments, tap **Join**.
 A channel and its comment group are two separate memberships, and comments go to the
 group. It refuses to start without this and tells you so.
+
+## Using a different account
+
+Send `/sky wipe` in Saved Messages. It asks first, and only `/sky wipe yes` goes
+through — one stray word should not be able to log you out of Telegram.
+
+It logs the account out at Telegram's end, then deletes the two api keys, the login
+file and every rule you had set. **Nothing about the old account is kept**, so there is
+nothing to leak and nothing to undo. Open the app again on the computer and it asks the
+new account for its keys, phone number and code, exactly like a first run.
+
+`firstment --reset` clears the same files from the terminal, but it cannot log out —
+with the login already deleted there is nobody left to log out — so Telegram keeps
+listing that session until you end it yourself under **Settings → Devices**. `/sky wipe`
+is the clean one.
 
 ## Only one copy at a time
 
@@ -140,7 +156,10 @@ firstment --check    connection, latency, and what it's set to
 firstment --list     channels this account is in
 firstment --watch    log what arrives, never comment
 firstment --reset    forget the settings and the login
+firstment --version  which version this is
 ```
+
+`--reset` only deletes files. To log the account out properly, use `/sky wipe`.
 
 ## Notes
 
